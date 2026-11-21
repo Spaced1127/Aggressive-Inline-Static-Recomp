@@ -23,8 +23,9 @@ The game boots and reaches playable gameplay:
   with hot-plug, so swapping controllers needs no config change. The launcher
   page only picks the button class (auto / positional / nintendo). See
   [`docs/notes/16-controller-generic.md`](docs/notes/16-controller-generic.md).
-- Level starts no longer freeze. `Sys/GameSettings/GILE51.ini` sets the SDK
-  idle-loop skip (`StaticRecompIdlePC = 0x80143348`) and `FastDiscSpeed`. Movie
+- Level starts no longer freeze. The runner has the SDK idle-loop skip
+  (`StaticRecompIdlePC = 0x80143348`) and `FastDiscSpeed` compiled in and
+  locked above every INI, so no setting can turn them off. Movie
   Lot's worst frame went from 1602 ms to 479 ms, and the level runs at
   59.94 FPS / 1.0x speed instead of 54 FPS / 0.92x. See
   [`docs/notes/14-movielot-stutter.md`](docs/notes/14-movielot-stutter.md).
@@ -38,9 +39,10 @@ The game boots and reaches playable gameplay:
   with the Clang `-O3` module (`speed~0.999`).
 - No crash or unimplemented-stub abort has been observed through the first
   level load.
-- Player release **v0.1.3**: WinForms launcher, direct ISO/RVZ import, the
-  Clang module, the per-game settings file and no game data. Release notes:
-  [`docs/release-notes/v0.1.3.md`](docs/release-notes/v0.1.3.md).
+- Player release **v0.1.4**: WinForms launcher, direct ISO/RVZ import, the
+  Clang module, a runner with the locked level-loading fix, and no game data.
+  Release notes: [`docs/release-notes/v0.1.4.md`](docs/release-notes/v0.1.4.md)
+  (previous: [`v0.1.3`](docs/release-notes/v0.1.3.md)).
 - 16:9 widescreen and the Hor+ widescreen hack work in v0.0.2. The v0.0.1
   runner was a stale binary that ignored the aspect settings; the new runner is
   built from the current ModernGekko source.
@@ -113,9 +115,11 @@ dist/AggressiveInline-Recomp-v<version>-Windows-x64.zip
 ```
 
 The stage contains `gile-launcher.exe`, `gile.exe`, the Clang module,
-`rvz_extract.exe`, `Sys/` (with `Sys/GameSettings/GILE51.ini` from
-`assets/GameSettings/`), `LICENSES/`, `recomplauncher.json`, the player docs
-and an empty `game/` folder. No controller profile is shipped; the runner
+`rvz_extract.exe`, `Sys/`, `LICENSES/`, `recomplauncher.json`, the player
+docs and an empty `game/` folder. Build `gile.exe` with
+`tools\rebuild_runner.bat` (shared ModernGekko tree plus
+`docs/patches/moderngekko-locked-settings.patch`). The release script refuses
+a runner without the locked GILE51 settings. No controller profile is shipped; the runner
 writes one on first launch.
 The launcher accepts an ISO, an RVZ or an extracted folder. RVZ is decoded
 natively and written straight to the same `sys/` + `files/` layout as the ISO

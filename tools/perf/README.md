@@ -34,8 +34,10 @@ to the probe's `config.ini` and runs with `MODERNGEKKO_STATICRECOMP=0`.
 To compare disc timing, add `FastDiscSpeed = True` under `[Core]` in the
 probe's `Config/Dolphin.ini`.
 
-To test the shipped fix, copy `assets/GameSettings/GILE51.ini` to
-`<UserDir>\GameSettings\GILE51.ini`. Set `STATICRECOMP_DISPATCH_SAMPLES=1`
+The default runner (`build\gile.exe`) has the fix compiled in and locked. To
+measure *without* it, pass `-Runner` an older runner such as
+`H:\Projects\SB-RFD\build\moderngekko\moderngekko-run.exe`. INI changes cannot
+disable it. Set `STATICRECOMP_DISPATCH_SAMPLES=1`
 before running to get the 16 hottest guest dispatch sites in the stderr log at
 shutdown.
 

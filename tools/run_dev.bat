@@ -12,7 +12,6 @@ if not exist "%ROOT%\build\Sys" (
   echo build\Sys is missing. Run: mklink /J "%ROOT%\build\Sys" "H:\Projects\SB-RFD\build\moderngekko\Sys"
   exit /b 1
 )
-if not exist "%ROOT%\work\user\GameSettings" mkdir "%ROOT%\work\user\GameSettings"
-copy /Y "%ROOT%\assets\GameSettings\GILE51.ini" "%ROOT%\work\user\GameSettings\GILE51.ini" >nul
+rem The idle-loop PC and fast disc are compiled into gile.exe (tools\rebuild_runner.bat).
 start "" "%ROOT%\build\gile.exe" --core static --game "%ROOT%\work\game" --module "%ROOT%\build\gGILE51_recomp_clang.dll" --user-dir "%ROOT%\work\user" --audio cubeb %*
 exit /b 0

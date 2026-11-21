@@ -186,11 +186,9 @@ The recompiled game boots to playable gameplay on Windows:
   on the host. That left Movie Lot at 54 FPS / speed 0.92. (2) Emulated disc
   timing. The long freezes are whole numbers of vblanks in emulated time
   (100.1 ms = 6 VI, 1601.7 ms = 96 VI), so only `FastDiscSpeed` removes them.
-  `assets/GameSettings/GILE51.ini` sets both and the release script ships it in
-  `Sys/GameSettings/`. Measured via the game-settings path: worst frame
-  1602 -> 479 ms, >50 ms frames 47 -> 14, all within ~3.5 s of pressing A, then
-  59.94 FPS / speed 0.9998. A 2x CPU overclock does not help the remaining
-  hitches. Not yet in a release. User play-test: Movie Lot and the other
+  Both settings together: worst frame 1602 -> 479 ms, >50 ms frames 47 -> 14,
+  all within ~3.5 s of pressing A, then 59.94 FPS / speed 0.9998. A 2x CPU
+  overclock does not help the remaining hitches. User play-test: Movie Lot and the other
   levels (unlocked with the in-game cheat `wwssadadBABA`, i.e. arrows plus the
   letters B A B A on the cheat keyboard) feel smooth.
 - **Player release v0.1.3 PUBLISHED (2026-11-21)**: commit `04eea99`, tag
@@ -207,6 +205,28 @@ The recompiled game boots to playable gameplay on Windows:
   >50 ms, 59.94 FPS / 0.9995x after 30 s; idle-loop samples 425; Xbox One pad
   bound automatically. Launcher self-test 8/8; layout test passes. Notes:
   [`release-notes/v0.1.3.md`](release-notes/v0.1.3.md).
+- **Stutter fix baked into the runner (2026-11-21, user directive: "a default
+  that cannot be changed")**: `tools/rebuild_runner.bat` builds `gile.exe` with
+  `MODERNGEKKO_LOCKED_SETTINGS=Core.StaticRecompIdlePC=0x80143348,Core.FastDiscSpeed=True`
+  for disc `GILE51`. The runtime writes them to the `CurrentRun` layer before
+  boot, above every INI. The runtime change is
+  `docs/patches/moderngekko-locked-settings.patch` (applied to the shared
+  ModernGekko tree, uncommitted there like the other local runtime patches).
+  The `assets/GameSettings/GILE51.ini` file is removed, and the release script
+  refuses a runner without the locked strings. Hostile check: with both
+  `Dolphin.ini` and a user `GameSettings\GILE51.ini` setting `IdlePC = 0x0` /
+  `FastDiscSpeed = False`, the locked runner still logged both `[locked]`
+  lines and measured worst frame 495.5 ms, 13 frames >50 ms, 59.94 FPS /
+  0.9999x, 416 idle-loop samples. The shared build tree's CMake cache now
+  holds these values; other ports' runner scripts must set
+  `MODERNGEKKO_LOCKED_SETTINGS` (empty to clear) on configure.
+- **Player release v0.1.4 built (2026-11-21, not yet published)**: the locked
+  runner, with no `GILE51.ini` shipped. Zip 26,113,460 bytes, SHA-256
+  `24A5CFA3BB9D2967BF4D55EABA0F2DBF139E26F16A5C14E54CBD8E83E5D435C8`,
+  2,645 files, no game data. Verified from the staged `gile.exe`: both
+  `[locked]` lines, Xbox One pad bound, Movie Lot worst frame 476 ms, 14 frames
+  >50 ms, 59.95 FPS / 0.9998x. Notes:
+  [`release-notes/v0.1.4.md`](release-notes/v0.1.4.md).
 - **Dev controller binding (2026-11-21)**: an Xbox One pad did nothing in dev
   runs because the shared `moderngekko-run.exe` (built Nov 8) has no
   first-SDL-pad fallback and the dev profile names a DualSense. Dev launches now
@@ -320,12 +340,11 @@ menu if those values need checking.
    LOADING screen. Only an Xbox Series/One USB pad is present on this machine.
 3. **Audio**: working. No action; if a report says silent, check the Windows
    per-app mixer, the launcher Audio page and the in-game Sound menu first.
-4. **Performance / level-start stutter**: shipped in v0.1.3. Fixed by
-   `assets/GameSettings/GILE51.ini` (`StaticRecompIdlePC = 0x80143348`,
-   `FastDiscSpeed = True`), shipped into `Sys/GameSettings/` by
-   `tools/make_release_gile.ps1`. No launcher or `recomplauncher.json` change
-   is needed. Next: validate the intro FMV, audio by ear, a level transition
-   and a long Movie Lot session, then cut a release. The remaining ~0.5 s
+4. **Performance / level-start stutter**: fixed. v0.1.3 shipped it as an INI;
+   from v0.1.4 `StaticRecompIdlePC = 0x80143348` and `FastDiscSpeed = True`
+   are compiled into `gile.exe` and locked (`tools/rebuild_runner.bat`,
+   `docs/patches/moderngekko-locked-settings.patch`). Next: validate the intro
+   FMV, audio by ear, a level transition and a long Movie Lot session. The remaining ~0.5 s
    hitches during the LOADING splash are transfer waits, not CPU work. See
    [`notes/14-movielot-stutter.md`](notes/14-movielot-stutter.md).
 5. **Coverage**: memory-card save/load is done. Remaining: complete the
@@ -339,7 +358,7 @@ menu if those values need checking.
    The release ships the full `defaults/GCPadNew*.ini` preset set, branded
    `gile.exe`/`gile-launcher.exe` version info and 16:9 window sizing. See
    [`notes/06-controller-runtime-and-resolution.md`](notes/06-controller-runtime-and-resolution.md).
-8. **Frame-time validation**: with `GILE51.ini`, capture a 60 s Movie Lot
+8. **Frame-time validation**: with the locked runner, capture a 60 s Movie Lot
    gameplay window and a level transition. Other levels may wait in different
    loops; check `STATICRECOMP_DISPATCH_SAMPLES=1` output for a new hot spin
    site before considering PGO. See
@@ -372,8 +391,8 @@ menu if those values need checking.
   under the GCI-folder setup restore that device type and should not be
   used for memcard testing.
 - **Performance**: the Clang module is at the 60 FPS cap in steady gameplay at
-  3x internal. The Movie Lot stutter fix (`GILE51.ini`: idle PC + fast disc)
-  ships in v0.1.3. The user play-tested it, but the intro FMV and audio have
+  3x internal. The Movie Lot stutter fix (idle PC + fast disc) is locked into
+  the runner from v0.1.4 (an INI in v0.1.3). The user play-tested it, but the intro FMV and audio have
   not been specifically re-checked with it. ~0.5 s hitches remain during the LOADING splash (transfer waits). The v0.0.1 release asset predates
   the `Cache\Shaders`, affinity and generic runner fixes; v0.0.2+ contain them.
   See [`notes/14-movielot-stutter.md`](notes/14-movielot-stutter.md).
@@ -400,6 +419,9 @@ tools\build_msvc.bat
 # Dev run windowed (build\gile.exe; any SDL pad; extra args pass through,
 # e.g. --load-state work\memtest\levelselect.state)
 tools\run_dev.bat
+
+# Build the runner (gile.exe) with the locked GILE51 settings
+tools\rebuild_runner.bat
 
 # Build the player release (stage + zip)
 powershell -ExecutionPolicy Bypass -File tools\make_release_gile.ps1 -Version 0.1.0

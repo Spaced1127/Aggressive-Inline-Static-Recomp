@@ -201,11 +201,10 @@ cores. The first launch after a fresh install may compile shaders; later
 launches should be smoother. If you see frame drops, keep the latest
 `perf-*.csv` and send it with a note about what was on screen.
 
-Level loading: from v0.1.3 the game no longer freezes for 1-2 seconds at a
-level start and runs at 60 FPS once the level has loaded. A few short hitches
-(up to about half a second) can still happen while the LOADING screen is up.
-The settings for this are in `Sys\GameSettings\GILE51.ini`; you do not need to
-change anything.
+Level loading: the game no longer freezes for 1-2 seconds at a level start and
+runs at 60 FPS once the level has loaded. A few short hitches (up to about half
+a second) can still happen while the LOADING screen is up. This is built into
+the game executable; there is nothing to configure.
 
 ## Known issues
 

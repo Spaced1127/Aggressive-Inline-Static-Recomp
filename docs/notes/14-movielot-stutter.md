@@ -173,12 +173,34 @@ shortening the waits.
 
 ### Shipped fix
 
-`assets/GameSettings/GILE51.ini` sets `StaticRecompIdlePC = 0x80143348` and
-`FastDiscSpeed = True`. `tools/make_release_gile.ps1` copies it into the staged
-`Sys/GameSettings/`, so it applies by game ID regardless of launcher, and the
-launcher/`recomplauncher.json` need no change. For dev runs with the shared
-runner, copy it to `<user-dir>\GameSettings\GILE51.ini`. The `gameini` run above
-used exactly that path.
+**v0.1.3** shipped the two keys as `Sys/GameSettings/GILE51.ini` (the `gameini`
+row above). That made them a setting a player could edit or delete.
+
+**v0.1.4 bakes them into the runner.** `tools/rebuild_runner.bat` compiles
+`gile.exe` with
+
+```
+MODERNGEKKO_LOCKED_SETTINGS=Core.StaticRecompIdlePC=0x80143348,Core.FastDiscSpeed=True
+MODERNGEKKO_LOCKED_SETTINGS_DISC_ID=GILE51
+```
+
+The runtime writes these to Dolphin's `CurrentRun` config layer just before
+`BootCore`. That layer outranks every INI layer (base `Dolphin.ini`,
+`Sys/GameSettings`, the user's `GameSettings`), so no file can change them. The
+static core reads the idle PC during `Core::Init`, which runs after this. The
+runtime change is `docs/patches/moderngekko-locked-settings.patch` against the
+shared ModernGekko tree. It is generic: any branded runner can lock settings
+for its disc.
+
+The runner prints `[locked] Core.StaticRecompIdlePC=0x80143348` and
+`[locked] Core.FastDiscSpeed=True` at boot. `make_release_gile.ps1` refuses a
+`gile.exe` without them and ships no settings file.
+
+Hostile check (`locked-hostile` run): `Dolphin.ini` **and** a user
+`GameSettings\GILE51.ini` both set `StaticRecompIdlePC = 0x0` and
+`FastDiscSpeed = False`. The locked runner still gave a 495.5 ms worst frame,
+13 frames over 50 ms, 59.94 fps / 0.9999x after 30 s, and 416 idle-loop
+samples.
 
 Still to validate: intro FMV, audio (music/SFX/speech) by ear, a level
 transition, and a long Movie Lot session.
@@ -199,5 +221,8 @@ PresentMon CSVs and screenshots are local under
 - `idle-fast-20261121-094556.csv` - fast disc + idle PC
 - `idle-fast-oc2-20261121-094710.csv` - fast disc + idle PC + 2x overclock
 - `gameini-20261121-094913.csv` - `GILE51.ini` via `<user>\GameSettings`
+- `release013-20261121-110058.csv` - v0.1.3 stage, `Sys/GameSettings` only
+- `locked-hostile-20261121-111442.csv` - locked runner, both INIs disabling the
+  fix
 
 Summaries: `python tools\perf\summarize_presentmon.py <csv>... --timeline`.

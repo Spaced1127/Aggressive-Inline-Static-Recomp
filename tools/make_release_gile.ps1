@@ -18,7 +18,6 @@ foreach ($p in @($csc, $Runner, $Module, $Rvz, $Sys, $Licenses,
                  (Join-Path $root "tools\gile_launcher.cs"),
                  (Join-Path $root "tools\set_icon.cs"),
                  (Join-Path $root "assets\gile.ico"),
-                 (Join-Path $root "assets\GameSettings\GILE51.ini"),
                  (Join-Path $root "recomplauncher.json"),
                  (Join-Path $root "README.md"),
                  (Join-Path $root "PLAYERS.md"),
@@ -59,9 +58,14 @@ if ($LASTEXITCODE -ne 0) { throw "gile.exe version info failed" }
 if ($LASTEXITCODE -ne 0) { throw "gile-launcher.exe version info failed" }
 
 Copy-Item -LiteralPath $Sys -Destination (Join-Path $stage "Sys") -Recurse -Force
-# Per-game runtime settings (idle-loop PC, fast disc): docs/notes/14-movielot-stutter.md
-Copy-Item -LiteralPath (Join-Path $root "assets\GameSettings\GILE51.ini") `
-    -Destination (Join-Path $stage "Sys\GameSettings\GILE51.ini") -Force
+# The idle-loop PC and fast disc are compiled into gile.exe (tools\rebuild_runner.bat,
+# MODERNGEKKO_LOCKED_SETTINGS) and applied above every INI. Ship no settings file
+# for them, and refuse a runner that was built without them.
+$runnerText = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Runner))
+if (-not $runnerText.Contains("Core.StaticRecompIdlePC=0x80143348")) {
+    throw "gile.exe lacks the locked GILE51 settings; run tools\rebuild_runner.bat"
+}
+Remove-Item -LiteralPath (Join-Path $stage "Sys\GameSettings\GILE51.ini") -Force -ErrorAction SilentlyContinue
 Copy-Item -LiteralPath $Licenses -Destination (Join-Path $stage "LICENSES") -Recurse -Force
 Copy-Item -LiteralPath "H:\Projects\SB-RFD\lib\ModernGekko-Template\lib\ModernGekko\LICENSE" `
     -Destination (Join-Path $stage "LICENSES\ModernGekko.txt") -Force

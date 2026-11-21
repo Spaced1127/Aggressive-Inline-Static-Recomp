@@ -1,0 +1,141 @@
+# ModernGekko: per-port locked settings (MODERNGEKKO_LOCKED_SETTINGS).
+# Applied on top of the shared tree used by tools/rebuild_runner.bat. Baked
+# Dolphin.ini settings are written to the CurrentRun layer before boot, above
+# every INI layer, gated on MODERNGEKKO_LOCKED_SETTINGS_DISC_ID.
+# Apply from the ModernGekko root: git apply <this file>
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2d252f1..98993a5 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -42,6 +42,10 @@ set(MODERNGEKKO_REQUIRED_ASSETS_SHA256 "" CACHE STRING
+     "Required extracted files tree SHA-256")
+ set(MODERNGEKKO_DEFAULT_WINDOW_TITLE "" CACHE STRING
+     "Fixed game window title for branded builds")
++set(MODERNGEKKO_LOCKED_SETTINGS "" CACHE STRING
++    "Comma-separated Section.Key=Value Dolphin.ini settings baked into the runner and applied above every INI layer (e.g. Core.StaticRecompIdlePC=0x80143348,Core.FastDiscSpeed=True)")
++set(MODERNGEKKO_LOCKED_SETTINGS_DISC_ID "" CACHE STRING
++    "Disc ID the locked settings apply to (empty = any disc)")
+ option(MODERNGEKKO_PORTABLE_DEFAULT_GAME
+        "Read and write default-game.txt beside branded executables" OFF)
+ option(MODERNGEKKO_GAMECUBE_CONTROLLERS
+@@ -484,6 +488,14 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
+         target_compile_definitions(moderngekko-run PRIVATE
+             MODERNGEKKO_DEFAULT_WINDOW_TITLE="${MODERNGEKKO_DEFAULT_WINDOW_TITLE}")
+     endif()
++    if(MODERNGEKKO_LOCKED_SETTINGS)
++        target_compile_definitions(moderngekko-run PRIVATE
++            MODERNGEKKO_LOCKED_SETTINGS="${MODERNGEKKO_LOCKED_SETTINGS}")
++    endif()
++    if(MODERNGEKKO_LOCKED_SETTINGS_DISC_ID)
++        target_compile_definitions(moderngekko-run PRIVATE
++            MODERNGEKKO_LOCKED_SETTINGS_DISC_ID="${MODERNGEKKO_LOCKED_SETTINGS_DISC_ID}")
++    endif()
+     if(MODERNGEKKO_REQUIRED_DISC_ID)
+         target_compile_definitions(moderngekko-run PRIVATE
+             MODERNGEKKO_REQUIRED_DISC_ID="${MODERNGEKKO_REQUIRED_DISC_ID}")
+diff --git a/include/moderngekko/runtime.hpp b/include/moderngekko/runtime.hpp
+index b727771..e7558a6 100644
+--- a/include/moderngekko/runtime.hpp
++++ b/include/moderngekko/runtime.hpp
+@@ -88,6 +88,14 @@ struct RuntimeConfig
+   // from its SDL type), "positional" or "nintendo". Applied once in the input
+   // layer at init; the pad profile itself is never rewritten.
+   std::string controller_class = "auto";
++  // Per-port settings baked into a branded runner (MODERNGEKKO_LOCKED_SETTINGS).
++  // Each entry is "Section.Key=Value" in the Main (Dolphin.ini) system. They
++  // are written to Dolphin's CurrentRun config layer right before boot, which
++  // outranks every INI layer (base Dolphin.ini, Sys/GameSettings and the user's
++  // GameSettings), so no file can change them. Applied only when the booted
++  // disc ID equals locked_settings_disc_id (empty = any disc).
++  std::vector<std::string> locked_settings;
++  std::string locked_settings_disc_id;
+ };
+ 
+ enum class RuntimeErrorCode
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+index 6199658..8926202 100644
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -211,6 +211,41 @@ void EnsurePadBound()
+                device.c_str());
+ }
+ 
++// Writes the runner's baked-in settings to the CurrentRun layer, the highest
++// config layer, so Dolphin.ini and every game INI layer are overridden. The
++// static core reads StaticRecompIdlePC during Core::Init, which runs after this.
++void ApplyLockedSettings(const RuntimeConfig& config, const std::string& disc_id)
++{
++  if (config.locked_settings.empty())
++    return;
++  if (!config.locked_settings_disc_id.empty() && config.locked_settings_disc_id != disc_id)
++  {
++    std::fprintf(stderr, "[locked] skipped: built for %s, booting %s\n",
++                 config.locked_settings_disc_id.c_str(), disc_id.c_str());
++    return;
++  }
++  const auto layer = Config::GetLayer(Config::LayerType::CurrentRun);
++  if (!layer)
++    return;
++  for (const std::string& entry : config.locked_settings)
++  {
++    const auto eq = entry.find('=');
++    const auto dot = entry.find('.');
++    if (eq == std::string::npos || dot == std::string::npos || dot > eq || dot == 0 ||
++        eq == dot + 1)
++    {
++      std::fprintf(stderr, "[locked] ignored malformed entry \"%s\"\n", entry.c_str());
++      continue;
++    }
++    const std::string section = entry.substr(0, dot);
++    const std::string key = entry.substr(dot + 1, eq - dot - 1);
++    const std::string value = entry.substr(eq + 1);
++    layer->Set(Config::Location{Config::System::Main, section, key}, value);
++    std::fprintf(stderr, "[locked] %s.%s=%s\n", section.c_str(), key.c_str(), value.c_str());
++  }
++  Config::OnConfigChanged();
++}
++
+ void EnsureAutomationDirectories(const std::filesystem::path& root)
+ {
+   if (root.empty())
+@@ -906,6 +941,7 @@ RuntimeRunResult Runtime::Run() {
+         if (state == Core::State::Uninitialized && m_impl->platform)
+           m_impl->platform->Stop();
+       });
++  ApplyLockedSettings(m_impl->config, m_impl->metadata.disc_id);
+   if (!BootManager::BootCore(Core::System::GetInstance(), std::move(boot),
+                              m_impl->platform->GetWindowSystemInfo())) {
+     m_impl->running = false;
+diff --git a/tools/moderngekko_run.cpp b/tools/moderngekko_run.cpp
+index 3e21e48..7a845ad 100644
+--- a/tools/moderngekko_run.cpp
++++ b/tools/moderngekko_run.cpp
+@@ -531,6 +531,27 @@ int RunMain(int argc, char **argv) {
+   }
+ #endif
+ 
++#ifdef MODERNGEKKO_LOCKED_SETTINGS
++  // Baked-in per-port settings: "Section.Key=Value" entries separated by ','.
++  // The runtime applies them above every INI layer; see RuntimeConfig.
++  {
++    const std::string locked = MODERNGEKKO_LOCKED_SETTINGS;
++    std::size_t start = 0;
++    while (start <= locked.size()) {
++      const std::size_t comma = locked.find(',', start);
++      const std::size_t end = comma == std::string::npos ? locked.size() : comma;
++      if (end > start)
++        config.locked_settings.push_back(locked.substr(start, end - start));
++      if (comma == std::string::npos)
++        break;
++      start = comma + 1;
++    }
++#ifdef MODERNGEKKO_LOCKED_SETTINGS_DISC_ID
++    config.locked_settings_disc_id = MODERNGEKKO_LOCKED_SETTINGS_DISC_ID;
++#endif
++  }
++#endif
++
+   // Compatibility discovery belongs to the runner, never the runtime library.
+   // JIT mode deliberately ignores the static module: SelectCPUCore() chooses
+   // Dolphin's JIT64/JITArm64 core from MODERNGEKKO_STATICRECOMP=0.
